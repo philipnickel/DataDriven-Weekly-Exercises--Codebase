@@ -1,11 +1,13 @@
 # Week 1 - Exercise 1.7
 # SVD Analysis of Cylinder Flow Data
-
+# %% Imports
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 import scipy.io as sio
+
+# %% Style
 plt.style.use("science.mplstyle")
 
 FIGURES_DIR = Path("figures/W1-SVD/ex_1_7")
@@ -24,7 +26,7 @@ X = VORTALL.copy()
 X_mean = np.mean(X, axis=1, keepdims=True)
 X_fluct = X - X_mean
 
-### SVD decomposition
+# %%  SVD decomposition
 U, S, Vt = np.linalg.svd(X_fluct, full_matrices=False)
 # U spatial modes
 # S singular values

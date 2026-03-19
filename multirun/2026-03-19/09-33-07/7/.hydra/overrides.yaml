@@ -1,0 +1,3 @@
+- +experiment=ex_X02_helmholtz
+- pinn.activation=elu
+- gradient_method=fd

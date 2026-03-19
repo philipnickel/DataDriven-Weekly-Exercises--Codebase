@@ -1,0 +1,44 @@
+model:
+  _target_: ML.models.MLPTimestepper
+  input_dim: 1024
+  hidden_dims:
+  - 512
+  - 256
+  - 512
+  activation: relu
+seed: 42
+data:
+  _target_: ML.dataset.KSDataset
+  data_dir: DATA/W2-NN/KS
+  normalize: true
+training:
+  epochs: 2000
+  batch_size: 64
+  learning_rate: 0.001
+  weight_decay: 1.0e-05
+  scheduler_step: 50
+  scheduler_gamma: 0.5
+  train_frac: 0.8
+  log_every: 10
+  lr: 0.01
+  n_collocation: 50
+wandb:
+  entity: DataDrivenDTU
+  project: ex-X02-helmholtz-pinn
+  group: W6-PINN/ex_X02
+  job_type: train
+  mode: online
+  tags:
+  - ex-X02
+  - helmholtz
+  - pinn
+problem:
+  L: 2.0
+  c: 1.0
+  d: 7.389056099
+pinn:
+  hidden_dim: 10
+  n_layers: 3
+  activation: sigmoid
+gradient_method: ad
+fd_epsilon: 0.01

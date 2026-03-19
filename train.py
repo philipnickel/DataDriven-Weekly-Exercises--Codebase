@@ -3,9 +3,9 @@ Single Hydra entry point for all ML training in 02671 Data-Driven Methods.
 
 Usage:
     uv run python train.py +experiment=ex6_1a_ks
-    uv run python train.py +experiment=ex6_1a_ks training=fast
+    uv run python train.py +experiment=ex6_1a_ks training.epochs=10   # quick debug
     uv run python train.py +experiment=ex6_1a_ks training.learning_rate=5e-4
-    uv run python train.py --multirun +experiment=ex6_1a_ks model=ks_mlp,ks_rnn
+    uv run python train.py --multirun +experiment=ex6_1a_ks model=ks_mlp,svd_mlp
 """
 
 from pathlib import Path

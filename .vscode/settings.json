@@ -1,0 +1,5 @@
+{
+    "python.terminal.executeInFileDir": false,
+    "jupyter.notebookFileRoot": "${workspaceFolder}",
+    "terminal.integrated.cwd": "${workspaceFolder}"
+}

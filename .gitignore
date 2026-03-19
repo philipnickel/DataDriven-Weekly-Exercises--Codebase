@@ -19,7 +19,7 @@ env/
 
 
 # IDE / editor settings
-.vscode/
+#.vscode/
 .idea/
 *.swp
 *.swo
@@ -54,3 +54,6 @@ checkpoints/
 .DS_Store
 Thumbs.db
 AGENTS.md
+
+.claude/
+.mcp.json
