@@ -1,3 +1,0 @@
-- +experiment=ex_X02_helmholtz
-- pinn.activation=leaky_relu
-- gradient_method=ad
