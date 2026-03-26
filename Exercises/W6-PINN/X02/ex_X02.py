@@ -4,15 +4,13 @@ Solve u'' - u = 0 on [0, L] with u(0) = c, u(L) = d using a physics-informed
 neural network. Compare activation functions and AD vs FD gradient estimation.
 
 Usage:
-    uv run python Exercises/W6-PINN/X02/ex_X02.py +experiment=ex_X02_helmholtz
-    uv run python Exercises/W6-PINN/X02/ex_X02.py +experiment=ex_X02_helmholtz pinn.activation=tanh
-    uv run python Exercises/W6-PINN/X02/ex_X02.py +experiment=ex_X02_helmholtz gradient_method=fd
+    uv run python Exercises/W6-PINN/X02/ex_X02.py ex=ex_X02_helmholtz
+    uv run python Exercises/W6-PINN/X02/ex_X02.py ex=ex_X02_helmholtz pinn.activation=tanh
+    uv run python Exercises/W6-PINN/X02/ex_X02.py ex=ex_X02_helmholtz gradient_method=fd
 
-    # Sweep all activations x gradient methods:
-    uv run python Exercises/W6-PINN/X02/ex_X02.py --multirun \\
-        +experiment=ex_X02_helmholtz \\
-        pinn.activation=sigmoid,tanh,relu,elu,leaky_relu,silu \\
-        gradient_method=ad,fd
+    # Sweep via wandb:
+    wandb sweep conf/sweep/ex_X02_activations.yaml
+    wandb agent <sweep-id>
 """
 
 import time
@@ -170,13 +168,14 @@ def main(cfg: DictConfig):
         mode=wandb_cfg["mode"],
         name=run_name,
         tags=wandb_cfg["tags"] + [activation, gradient_method],
-        config=resolved,
+        settings=wandb.Settings(),
     ) as run:
+        run.config.update(resolved)
         # -------------------------------------------------------------
         # Train
         # -------------------------------------------------------------
         net = HelmholtzPINN(cfg.pinn.hidden_dim, cfg.pinn.n_layers, activation)
-        optimizer = torch.optim.Adam(net.parameters(), lr=cfg.training.lr)
+        optimizer = torch.optim.Adam(net.parameters(), lr=cfg.training.learning_rate)
         x_col = torch.linspace(0, cfg.problem.L, cfg.training.n_collocation).unsqueeze(1)
 
         t0 = time.perf_counter()

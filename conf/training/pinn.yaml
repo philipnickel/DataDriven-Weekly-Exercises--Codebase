@@ -1,0 +1,4 @@
+epochs: 2000
+learning_rate: 0.01
+n_collocation: 50
+log_every: 10

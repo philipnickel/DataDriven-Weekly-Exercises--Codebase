@@ -1,0 +1,21 @@
+# @package _global_
+defaults:
+  - override /training: pinn
+
+problem:
+  L: 2.0
+  c: 1.0
+  d: 7.389056099  # e^2 (exact: u(x) = e^x)
+
+pinn:
+  hidden_dim: 10
+  n_layers: 3
+  activation: sigmoid  # sigmoid, tanh, relu, elu, leaky_relu, silu
+
+gradient_method: ad  # ad or fd
+fd_epsilon: 0.01
+
+wandb:
+  project: ex-X02-helmholtz-pinn
+  group: W6-PINN/ex_X02
+  tags: [ex-X02, helmholtz, pinn]

@@ -2,10 +2,11 @@
 Single Hydra entry point for all ML training in 02671 Data-Driven Methods.
 
 Usage:
-    uv run python train.py +experiment=ex6_1a_ks
-    uv run python train.py +experiment=ex6_1a_ks training.epochs=10   # quick debug
-    uv run python train.py +experiment=ex6_1a_ks training.learning_rate=5e-4
-    uv run python train.py --multirun +experiment=ex6_1a_ks model=ks_mlp,svd_mlp
+    uv run python train.py ex=ex6_1a_ks
+    uv run python train.py ex=ex6_1a_ks training.epochs=10           # quick debug
+    uv run python train.py ex=ex6_1a_ks training=nn_fast             # fast preset
+    uv run python train.py ex=ex6_1a_ks training.learning_rate=5e-4
+    uv run python train.py --multirun ex=ex6_1a_ks model=ks_mlp,svd_mlp
 """
 
 from pathlib import Path
@@ -80,8 +81,9 @@ def main(cfg: DictConfig):
         mode=wandb_cfg["mode"],
         name=f"{model_name}-lr{cfg.training.learning_rate}",
         tags=wandb_cfg["tags"] + [model_name],
-        config=resolved,
+        settings=wandb.Settings(),
     ) as run:
+        run.config.update(resolved)
         # Track gradients and parameter distributions
         run.watch(model, log="gradients", log_freq=50)
 

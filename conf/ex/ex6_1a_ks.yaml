@@ -2,6 +2,11 @@
 defaults:
   - override /model: ks_mlp
 
+data:
+  _target_: ML.dataset.KSDataset
+  data_dir: DATA/W2-NN/KS
+  normalize: true
+
 wandb:
   project: 02671-ex6-KS
   group: W2-NN/ex_6_1a

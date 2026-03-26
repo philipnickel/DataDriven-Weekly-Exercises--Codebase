@@ -1,0 +1,18 @@
+program: Exercises/W6-PINN/X02/ex_X02.py
+method: grid
+metric:
+  name: final_loss
+  goal: minimize
+parameters:
+  pinn.activation:
+    values: [sigmoid, tanh, relu, elu, leaky_relu, silu]
+  gradient_method:
+    values: [ad, fd]
+command:
+  - ${env}
+  - uv
+  - run
+  - python
+  - ${program}
+  - ex=ex_X02_helmholtz
+  - ${args_no_hyphens}

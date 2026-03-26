@@ -27,6 +27,7 @@ dependencies = [
   "wandb>=0.25.0",
   "dtumathtools>=2025.2.0",
   "ipykernel>=7.2.0",
+  "pyzotero>=1.11.0",
 ]
 
 [tool.setuptools]
