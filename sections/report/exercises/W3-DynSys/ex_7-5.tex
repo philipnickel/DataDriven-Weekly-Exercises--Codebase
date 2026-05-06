@@ -1,0 +1,117 @@
+\section{Exercise 7.5 --- SINDy for the R\"ossler system}
+\label{sec:ex7-5}
+
+\subsection*{Problem}
+
+We apply Sparse Identification of Nonlinear Dynamics (SINDy) to recover the
+R\"ossler system from a synthetic trajectory.  The target dynamics are
+\begin{equation}
+    \dot x = -y - z, \qquad
+    \dot y = x + a\,y, \qquad
+    \dot z = b + z\,(x - c),
+    \label{eq:rossler}
+\end{equation}
+with the standard chaotic-regime parameters $a = b = 0.2,\ c = 5.7$.  Compared
+to the Lorenz exercise, R\"ossler features a constant term ($b$) and a single
+quadratic coupling ($x z$), giving a sparser true library and a useful
+contrast for the threshold $\lambda$.
+
+\subsection*{Method}
+
+Following Brunton \& Kutz (Ch.~7) the time derivatives are assumed to admit a
+sparse representation in a polynomial library
+\[
+\Theta(X) =
+\begin{bmatrix} 1 & x & y & z & xy & xz & yz & x^2 & y^2 & z^2 \end{bmatrix},
+\qquad \dot X \approx \Theta(X)\,\Xi.
+\]
+The sparse coefficient matrix $\Xi$ is obtained by sequential thresholded
+least squares (STLS): start from the unregularised fit, zero entries with
+$|\Xi_{ij}|<\lambda$, and refit on the surviving columns until the support
+stabilises.  Both $\Theta$ and the STLS routine are reused unchanged from
+Ex.~7.4 (\verb|polynomial_library|, \verb|sindy| in
+\verb|Exercises/W4-SINDy/7-4/ex7_4.py|).
+
+The trajectory is generated with \verb|scipy.integrate.solve_ivp| (RK45,
+\texttt{rtol}=$10^{-9}$, \texttt{atol}=$10^{-12}$) from $X_0 = [1,1,1]$.  Because
+this initial condition spends $\sim 24$ time units on the slow $xy$-spiral
+before the first $z$-spike, we trim the leading samples until $z$ first
+crosses a threshold $z>5$; thereafter the trajectory lies on the chaotic
+attractor with regular spikes every $\sim 11$ time units.  Clean derivatives
+are evaluated by calling the R\"ossler RHS at each state.  A
+\verb|check_rossler_structure| predicate verifies the target sparsity
+\emph{exactly} (correct support and no spurious surviving terms).
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.55\linewidth]{figures/W4-SINDy/ex7_5/rossler_attractor.pdf}
+    \caption{R\"ossler attractor used as the data source ($a=b=0.2$, $c=5.7$).}
+    \label{fig:rossler-attractor}
+\end{figure}
+
+\subsection*{(a) Minimum data length $T$}
+
+At $\Delta t = 10^{-3}$ we sweep $T \in [0.5, 50]$ and run STLS with
+$\lambda = 0.05$.  The correct support is recovered already at $T = 0.5$ (the
+smallest $T$ in the sweep), and the recovered coefficients agree with the
+true values $(-1,-1,1,a,b,-c,1)$ within $\sim 10^{-12}$ --- well below the
+$10^{-3}$ tolerance demanded by the acceptance criterion.
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.95\linewidth]{figures/W4-SINDy/ex7_5/min_data_trajectory.pdf}
+    \caption{Trajectory segment used for the first successful identification
+    ($T=0.5$).  Projections $(x,y)$, $(x,z)$, $(y,z)$.}
+    \label{fig:rossler-min-data}
+\end{figure}
+
+\subsection*{(b) Effect of the sampling rate $\Delta t$}
+
+Sweeping $\Delta t$ on a logarithmic grid in $[10^{-3}, 10^{-1}]$ and, for
+each $\Delta t$, finding the smallest $T$ that recovers the correct support,
+the required time window $T$ stays small ($T\lesssim 2.5$) across the entire
+range; the corresponding sample count $N = T/\Delta t$ varies only mildly,
+roughly between $\sim 25$ and $\sim 500$.  This reflects the fact that with
+clean data and a clean derivative the STLS regression is essentially
+information-limited and not sample-limited.
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.95\linewidth]{figures/W4-SINDy/ex7_5/sampling_rate_sweep.pdf}
+    \caption{Required data length $T$ (left) and sample count $N$ (right) to
+    identify the correct R\"ossler support, as a function of the sampling
+    interval $\Delta t$.}
+    \label{fig:rossler-dt}
+\end{figure}
+
+\subsection*{(c) Noise sensitivity}
+
+Fixing $\Delta t = 10^{-2}$ we add Gaussian noise of standard deviation
+$\sigma \in \{0,\,0.01,\,0.05,\,0.10\}$ to the state $X$ (the derivative
+$\dot X$ remains clean) and run $20$ independent realisations per
+$T$.  Figure~\ref{fig:rossler-noise} shows the success rate of recovering
+the correct support as a function of $T$ for each noise level.  At
+$\sigma = 0.01$ the success rate exceeds $50\%$ already at $T \gtrsim 2$ and
+saturates at $100\%$ for $T \gtrsim 5$, comfortably exceeding the
+acceptance criterion of $\ge 50\%$ at $T\ge 10$.  Larger noise levels
+require correspondingly longer windows.
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.7\linewidth]{figures/W4-SINDy/ex7_5/noise_sensitivity.pdf}
+    \caption{Identification success rate over $20$ realisations as a function
+    of the data length $T$, for several Gaussian-noise levels $\sigma$ added
+    to the state.}
+    \label{fig:rossler-noise}
+\end{figure}
+
+\subsection*{Discussion}
+
+The R\"ossler system is in fact \emph{easier} for SINDy than the Lorenz
+system in the noise-free regime: only seven library terms are active, the
+single quadratic coupling $xz$ is geometrically prominent (it drives the
+$z$-spike), and the constant $b$ is well above any plausible threshold.  The
+main practical caveat --- exposed in part (c) --- is that the trajectory
+must include at least one $z$-spike, otherwise the $\dot z$ regression
+becomes badly conditioned.  Trimming the trajectory to the first spike makes
+the identification robust at small $T$.
