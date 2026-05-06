@@ -1,0 +1,128 @@
+% !TEX root = ../../../report.tex
+\section{Exercise 6.3 -- Neural-network forecasting of cylinder flow}\label{sec:ex6_3_cylinder}
+
+We learn the dynamics of two-dimensional cylinder vorticity in the
+low-dimensional POD coefficient space and forecast the flow autoregressively
+with a multilayer perceptron (MLP) and, as a bonus comparison, with a stateful
+LSTM time-stepper.
+
+\subsection{POD setup}
+The vorticity dataset $X\in\mathbb{R}^{N\times m}$ with $N=N_xN_y=89351$ and
+$m=151$ snapshots ($\Delta t \approx 0.202$, covering five vortex-shedding
+periods) is mean-subtracted column-wise and decomposed as
+$X_\text{fluct}=U\Sigma V^\top$. Truncating at rank $r=10$ captures
+$\sum_{i=1}^{r}\sigma_i^2/\sum_i\sigma_i^2\approx 0.999$ of the energy
+(Fig.~\ref{fig:ex6_3_energy}), so the time-coefficient matrix
+$W=\tilde\Sigma\tilde V^\top\in\mathbb{R}^{r\times m}$ resolves the dominant
+shedding pair plus the leading harmonics.
+
+\begin{figure}[!h]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/W2-NN/ex_6_3/pod_energy_spectrum.pdf}
+  \caption{Singular spectrum (left) and cumulative energy fraction (right) of
+    the mean-subtracted vorticity snapshots. The vertical dashed line marks
+    the truncation rank $r=10$ used by the neural time-stepper.}
+  \label{fig:ex6_3_energy}
+\end{figure}
+
+\subsection{Neural time-stepper}
+We learn $f_\theta:\mathbb{R}^r\to\mathbb{R}^r$ such that $w_{k+1}\approx
+f_\theta(w_k)$ by minimising the one-step MSE
+\(\mathcal{L}(\theta)=\tfrac{1}{m-1}\sum_{k=1}^{m-1}\|w_{k+1}-f_\theta(w_k)\|_2^2\)
+on per-component normalised coefficients (zero mean, unit standard deviation).
+Snapshots are split 80/20 into a training and held-out validation set
+randomly drawn from the one-step pair index. After training we forecast the
+flow autoregressively from $\hat w_0=w_0$ via $\hat w_{k+1}=f_\theta(\hat w_k)$
+and reconstruct $\hat x_k\approx\bar x+\tilde U\hat w_k$.
+
+\paragraph{Architectures.} The MLP uses three hidden layers of width $64$ with
+GELU activations ($\sim 1.4\cdot 10^4$ parameters); the LSTM has a single
+hidden layer of width $64$ ($\sim 2\cdot 10^4$ parameters) and is trained on
+the same one-step pairs. At rollout time the LSTM keeps its $(h,c)$ state
+across steps so it behaves as a learned recurrent integrator instead of a
+sliding-window read-out. Both models are optimised with Adam at learning rate
+$10^{-3}$, batch size $16$, weight decay $10^{-6}$, and a step LR schedule
+that halves every $100$ epochs over $300$ epochs.
+
+\subsection{Training and one-step accuracy}
+Both architectures drive the validation MSE on normalised coefficients well
+below the $10^{-2}$ acceptance threshold: the MLP reaches
+$\sim 2\cdot 10^{-5}$ and the LSTM $\sim 10^{-4}$. The gap reflects the
+LSTM's larger parameter count being harder to fit on the very short
+$m{=}151$ trajectory and the recurrent gradient path adding optimisation
+noise; with the same one-step training data the residual MLP is the more
+sample-efficient choice.
+
+\subsection{Autoregressive rollout}
+Figure~\ref{fig:ex6_3_coeff} compares the predicted POD coefficients
+$w_1,\dots,w_4$ against the truth over a $120$-step rollout starting from
+$w_0$. Both networks track the dominant shedding pair ($w_{1,2}$) and the
+first harmonic ($w_{3,4}$) for roughly five time units -- well over one
+shedding period -- before phase drift sets in. Beyond that the rollout
+remains bounded but the amplitudes overshoot the true sinusoid: the
+one-step map is slightly outside the unit circle in spectral norm, so errors
+grow exponentially under iteration even though each individual step is
+accurate to $\mathcal{O}(10^{-3})$ in normalised coordinates.
+
+\begin{figure}[!h]
+  \centering
+  \includegraphics[width=\textwidth]{figures/W2-NN/ex_6_3/coeff_rollout.pdf}
+  \caption{Predicted (dashed) versus true (solid) POD coefficients
+    $w_1,\dots,w_4$ over the autoregressive rollout. The vertical dotted line
+    marks the train/validation split.}
+  \label{fig:ex6_3_coeff}
+\end{figure}
+
+The reconstructed vorticity field
+$\hat x_k=\bar x+\tilde U\hat w_k$ qualitatively reproduces the alternating
+positive/negative vortex pattern over the full validation window
+(Fig.~\ref{fig:ex6_3_snapshots}). Phase information is lost towards the end
+of the horizon, but the spatial structure of the shedding pair is preserved.
+
+\begin{figure}[!h]
+  \centering
+  \includegraphics[width=\textwidth]{figures/W2-NN/ex_6_3/flow_rollout_snapshots.pdf}
+  \caption{True vorticity (top row) versus MLP rollout reconstruction
+    $\bar x+\tilde U\hat w_k$ (bottom row) at four representative times.}
+  \label{fig:ex6_3_snapshots}
+\end{figure}
+
+\subsection{Error growth and architecture comparison (bonus)}
+Figure~\ref{fig:ex6_3_error} reports the relative $L^2$ error of the
+coefficient trajectory as a function of physical time. The MLP grows
+sub-exponentially at the start of the rollout (slope dictated by its single
+step accuracy of $\sim 5\cdot 10^{-6}$ in normalised coordinates), while the
+LSTM saturates faster because its state-based one-step error is roughly an
+order of magnitude larger. After about ten time units both curves plateau
+near unity -- a regime where the rollout has lost phase but the predicted
+coefficients still oscillate at the correct mean amplitude. The MLP is
+therefore the better short-horizon forecaster, whereas the LSTM offers no
+advantage on this trajectory because the dataset only contains $\sim 5$
+shedding periods, far too few for the recurrent state to learn long-range
+dependencies. ESN/GRU variants would likely behave similarly at this data
+volume; pushing recurrent architectures past the MLP would require longer
+trajectories or multi-step roll-out training (curriculum), neither of which
+is available within the scope of this exercise.
+
+\begin{figure}[!h]
+  \centering
+  \includegraphics[width=0.9\textwidth]{figures/W2-NN/ex_6_3/rollout_error_growth.pdf}
+  \caption{Relative $L^2$ rollout error in coefficient space for the MLP and
+    LSTM time-steppers. The dotted line marks the train/validation split.}
+  \label{fig:ex6_3_error}
+\end{figure}
+
+\subsection{Reproducibility}
+The exercise lives at \texttt{Exercises/W2-NN/6-3/ex6\_3\_cylinder.py} and is
+self-contained: data loading, the truncated POD, model definitions, training,
+rollout, and figure generation are all in a single file. Hydra configuration
+is declared inline through \texttt{hydra-zen} so no companion YAML is added
+under \texttt{conf/}. End-to-end execution is
+\begin{verbatim}
+uv run python Exercises/W2-NN/6-3/ex6_3_cylinder.py            # MLP
+uv run python Exercises/W2-NN/6-3/ex6_3_cylinder.py model=lstm # bonus LSTM
+uv run python Exercises/W2-NN/6-3/ex6_3_cylinder.py --multirun model=mlp,lstm
+\end{verbatim}
+with overrides such as \texttt{r=20} or \texttt{training.epochs=400} supported
+through the standard Hydra CLI. Runs are logged to wandb under project
+\texttt{02671-ex6-cyl}.

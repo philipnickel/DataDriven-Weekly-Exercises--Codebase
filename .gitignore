@@ -48,7 +48,14 @@ htmlcov/
 # Experiment tracking
 wandb/
 outputs/
+multirun/
 checkpoints/
+
+# Per-run figure artefacts (loss curves and rollout caches under figures/.../)
+figures/**/_cache/
+figures/**/loss_curves.pdf
+figures/**/mlptimestepper/
+figures/**/lstmtimestepper/
 
 # OS files
 .DS_Store
