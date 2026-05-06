@@ -1,0 +1,181 @@
+\section{Exercise 7.7 -- PDE-FIND for the KdV equation}
+\label{sec:ex_7-7}
+
+\subsection*{Setup}
+
+We apply PDE-FIND~\cite{rudy2017pdefind, brunton2022data} to recover the
+Korteweg--de~Vries equation
+\begin{equation}
+  u_t + 6\,u\,u_x + u_{xxx} = 0,
+  \qquad x \in [-L/2, L/2],\ t\in[0,T],
+  \label{eq:kdv}
+\end{equation}
+from spatio-temporal snapshots on a periodic domain. Synthetic data is
+generated with a pseudo-spectral exponential time-differencing
+scheme~\cite{kassam2005etdrk4} (ETDRK4) on a grid with
+$L=50$, $N_x=256$, $T=40$, $N_t=801$. The initial condition is the
+two-soliton field
+\begin{equation}
+  u(x,0) = \tfrac{c_1}{2}\,\sech^2\!\big(\tfrac{\sqrt{c_1}}{2}(x-x_1)\big)
+         + \tfrac{c_2}{2}\,\sech^2\!\big(\tfrac{\sqrt{c_2}}{2}(x-x_2)\big),
+\end{equation}
+with $c_1 = 1$, $c_2 = 4$, $x_1 = -8$, $x_2 = -16$. The taller, faster
+soliton overtakes the slower one; the resulting elastic collision
+imprints the full KdV nonlinear--dispersive structure on the snapshot
+matrix shown in figure~\ref{fig:kdv-spacetime}.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.8\linewidth]{figures/W4-SINDy/ex_7_7/kdv_spacetime.pdf}
+  \caption{KdV space--time field $u(x,t)$ from the ETDRK4 simulation.
+  The fast (taller) soliton overtakes the slow soliton, with both
+  recovering their original shapes after collision.}
+  \label{fig:kdv-spacetime}
+\end{figure}
+
+\subsection*{Library design}
+
+We assemble a $\Theta(u) \in \mathbb{R}^{N_xN_t \times 10}$ feature
+matrix with the candidate columns
+\begin{equation}
+  \Theta(u) = \big[\;1,\;u,\;u_x,\;u_{xx},\;u_{xxx},\;
+                   u^2,\;u\,u_x,\;u\,u_{xx},\;u\,u_{xxx},\;u^2 u_x \;\big],
+\end{equation}
+and target vector $b = u_t$. Spatial derivatives are computed
+spectrally (FFT $\to$ multiplication by $(\mathrm{i}k)^n$ $\to$ inverse FFT)
+and the time derivative via 4th-order central finite differences (the
+larger five-point stencil keeps the truncation error
+$\mathcal{O}(\Delta t^4 c^5 u^{(5)})$ below 1\,\%, which the standard
+3-point stencil does not for the fast soliton with $c=4$). Three
+representative library columns are plotted in
+figure~\ref{fig:library-cols}.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\linewidth]{figures/W4-SINDy/ex_7_7/library_columns.pdf}
+  \caption{Selected library columns at a representative time slice:
+  $u_x$, $u_{xxx}$ and $u\,u_x$. The third spatial derivative shows
+  characteristic short-wavelength oscillations near the soliton centres,
+  which dominate the dispersive balance in~\eqref{eq:kdv}.}
+  \label{fig:library-cols}
+\end{figure}
+
+\subsection*{Sparse regression and Pareto frontier}
+
+We solve $u_t = \Theta\,\xi$ for a sparse $\xi \in \mathbb{R}^{10}$ by
+sequential thresholded ridge regression (STRidge):
+\begin{enumerate}
+  \item $\xi^{(0)} = (\Theta^\top\Theta + \lambda I)^{-1}\,\Theta^\top b$;
+  \item zero entries with $|\xi_j| < \tau$;
+  \item refit on the remaining columns;
+  \item iterate until the support stabilises.
+\end{enumerate}
+With $\lambda = 10^{-3}$ and $\tau = 0.5$ the algorithm cleanly isolates
+the two true terms $u\,u_x$ and $u_{xxx}$ with recovered coefficients
+\begin{equation}
+  \xi_{u\,u_x} = -5.9953,\qquad \xi_{u_{xxx}} = -0.9993,
+\end{equation}
+matching the ground-truth values $-6$ and $-1$ to within $0.08\,\%$
+and $0.07\,\%$ respectively. Sweeping $\tau$ over four decades produces
+the Pareto curve in the right panel of
+figure~\ref{fig:pareto}: the residual decreases sharply as the algorithm
+adds the first non-trivial term, plateaus exactly at the two-term
+$\{u\,u_x,\,u_{xxx}\}$ model, and only marginally improves with extra
+spurious terms -- the textbook elbow that justifies the chosen support.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/W4-SINDy/ex_7_7/coefficient_pareto.pdf}
+  \caption{Left: recovered coefficient bar chart $\xi_j$ at
+  $\lambda=10^{-3},\tau=0.5$ overlaid with the true KdV coefficients
+  (red markers). Right: number of active terms vs.\ relative residual
+  $\Vert\Theta\xi - u_t\Vert/\Vert u_t\Vert$ over a sweep of the
+  threshold $\tau$. The clear elbow at $\#\{\text{active}\}=2$
+  identifies the parsimonious KdV model.}
+  \label{fig:pareto}
+\end{figure}
+
+\subsection*{Noise robustness}
+
+To probe robustness we add Gaussian noise
+$u \mapsto u + \sigma\,\sigma_u\,\eta$, $\eta \sim \mathcal{N}(0,1)$, with
+$\sigma_u = \mathrm{std}(u)$ and $\sigma \in
+\{0\,\%,\,0.5\,\%,\,1\,\%,\,2\,\%,\,5\,\%\}$. Spectral derivatives are
+catastrophic on noisy data because the operator $(\mathrm{i}k)^n$ amplifies
+high-$k$ noise by $|k|^n$; we therefore swap them for
+Savitzky--Golay~\cite{savitzky1964sg} local-polynomial differentiation
+on a window of $19$--$21$ grid points (polyorder~7), which simultaneously
+denoises and differentiates. Three replicates per noise level are
+averaged.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/W4-SINDy/ex_7_7/noise_robustness.pdf}
+  \caption{Coefficient error and support recovery rate vs.\ noise
+  level $\sigma$. The correct support
+  $\{u\,u_x,\,u_{xxx}\}$ is recovered for $\sigma \le 1\,\%$ with
+  coefficient errors below $7\,\%$. Beyond $\sigma \approx 2\,\%$ the
+  $u_{xxx}$ entry is dropped: spurious nonlinear terms
+  ($u\,u_{xx}$, $u^2u_x$) start dominating the small dispersive term.}
+  \label{fig:noise}
+\end{figure}
+
+The full result is collected in figure~\ref{fig:noise} and
+table~\ref{tab:noise-summary}. PDE-FIND remains accurate up to
+$\sigma=1\,\%$ -- in line with the original Rudy
+\textit{et al.}~\cite{rudy2017pdefind} reports -- but loses the
+weaker $u_{xxx}$ term once the noise on $u$ exceeds $\sim2\,\%$ of the
+signal amplitude. This breakdown is consistent with the dispersive
+coefficient being six times smaller than the nonlinear one, so it is
+the first to be drowned by the (still amplified) $\sim k^3$ noise
+remaining after Savitzky--Golay smoothing.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Recovered coefficients vs.\ Gaussian noise level $\sigma$.
+  ``Support OK'' means the recovered support equals
+  $\{u\,u_x,\,u_{xxx}\}$.}
+  \label{tab:noise-summary}
+  \begin{tabular}{cccc}
+    \toprule
+    $\sigma$ & support OK & rel.\ err.\ $u\,u_x$ & rel.\ err.\ $u_{xxx}$ \\
+    \midrule
+    $0\,\%$    & yes & $0.08\,\%$  & $0.07\,\%$  \\
+    $0.5\,\%$  & yes & $1.08\,\%$  & $6.66\,\%$  \\
+    $1\,\%$    & yes & $0.59\,\%$  & $4.55\,\%$  \\
+    $2\,\%$    & no  & $15.05\,\%$ & ---         \\
+    $5\,\%$    & no  & $56.15\,\%$ & ---         \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection*{Spectral vs.\ finite-difference differentiation}
+
+A side experiment swaps the spectral spatial derivative for a
+3-point central FD on the noise-free data. The recovered coefficients
+are $\xi_{u\,u_x} = -6.227$ and $\xi_{u_{xxx}} = -1.090$ -- a
+$\sim 4\,\%$ and $9\,\%$ deviation that comes entirely from the
+$\mathcal{O}(\Delta x^2)$ truncation error of the second-order FD
+stencil acting on the sharp soliton features. Spectral differentiation
+is essential when the data is clean; Savitzky--Golay (which is itself a
+high-order local FD) is preferred only once noise dominates the
+truncation error.
+
+\subsection*{Discussion}
+
+The exercise reproduces the central PDE-FIND result of
+Rudy~\textit{et~al.}~\cite{rudy2017pdefind}: starting from snapshot data
+alone, one over-complete library plus a single hyperparameter
+($\tau$) suffices to identify both the active terms and their
+coefficients. The two practical lessons from the noise study are
+(i)~spectral derivatives must be replaced by local-polynomial
+differentiation as soon as noise enters $u$, and
+(ii)~the smaller-magnitude term ($u_{xxx}$) is always identified last
+and lost first, so noise tolerance is set by the ratio of the smallest
+true coefficient to the noise-amplification factor of the highest-order
+derivative -- here $\mathcal{O}(\sigma\,k^3 / 1)$.
+
+\medskip
+\noindent\textbf{Code:} \texttt{Exercises/W4-SINDy/7-7/}
+(\texttt{kdv\_data\_gen.py}, \texttt{ex7\_7.py}). Snapshots are saved to
+\texttt{DATA/W4-SINDy/KdV/} and re-used by the analysis script.
